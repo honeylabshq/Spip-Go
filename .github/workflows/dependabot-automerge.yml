@@ -19,10 +19,16 @@
 # A merge made with GITHUB_TOKEN starts no push workflow, so the job then
 # dispatches CI on main: the deployer ships only a main commit with
 # green CI.
+#
+# pull_request, not pull_request_target: GitHub blocks pull_request_target in
+# public repositories by default since 2 December 2026. The run then ends in
+# startup_failure, the label is never set and the update stays open without a
+# word (#26, 13 December). On a Dependabot pull request the token is read-only
+# until the permissions key below raises it.
 name: Dependabot auto-merge
 
 on:
-  pull_request_target:
+  pull_request:
     types: [opened, synchronize, reopened]
   workflow_run:
     workflows: ["CI"]
@@ -37,7 +43,7 @@ concurrency:
 jobs:
   label:
     name: dependabot automerge label
-    if: github.event_name == 'pull_request_target' && github.event.pull_request.user.login == 'dependabot[bot]'
+    if: github.event_name == 'pull_request' && github.event.pull_request.user.login == 'dependabot[bot]'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
