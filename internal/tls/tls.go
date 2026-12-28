@@ -119,7 +119,7 @@ func clientHelloRecord(b []byte) []byte {
 	if len(b) < 5 || b[0] != 0x16 {
 		return nil
 	}
-	total := 5 + int(b[3])<<8 | int(b[4])
+	total := 5 + (int(b[3])<<8 | int(b[4]))
 	if total < 5 || total > len(b) {
 		return nil
 	}

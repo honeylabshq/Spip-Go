@@ -1,9 +1,14 @@
 package tls
 
 import (
+	"bytes"
+	"crypto/tls"
+	"encoding/binary"
 	"encoding/hex"
 	"net"
 	"os"
+	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -94,6 +99,122 @@ func TestPartialHelloIsNotStored(t *testing.T) {
 			t.Errorf("%s: accepted", name)
 		}
 	}
+}
+
+func handshakeRecord(payload []byte) []byte {
+	r := binary.BigEndian.AppendUint16([]byte{0x16, 0x03, 0x01}, uint16(len(payload)))
+	return append(r, payload...)
+}
+
+// The record is cut exactly at its own length. The sample's length has a low
+// byte (0x28) that shares no bits with the header's 5, so it cannot show the
+// two being combined wrongly; every low byte is tried here.
+func TestHelloRecordIsWholeAtEveryLength(t *testing.T) {
+	payload := make([]byte, 1100)
+	for i := range payload {
+		payload[i] = byte(i * 7)
+	}
+	next := handshakeRecord([]byte("the record after it"))
+	for n := range len(payload) + 1 {
+		want := handshakeRecord(payload[:n])
+		got := clientHelloRecord(append(bytes.Clone(want), next...))
+		if !bytes.Equal(got, want) {
+			t.Fatalf("a record with a payload of %d (%#04x) bytes: kept %d bytes, want %d", n, n, len(got), len(want))
+		}
+	}
+}
+
+// What is stored is what the client sent, also when it arrives in two reads,
+// as any hello larger than a segment does. The server names give eight
+// consecutive lengths.
+func TestHelloIsStoredAsSent(t *testing.T) {
+	handler := captureHandler(t)
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ln.Close()
+	for i := 1; i <= 8; i++ {
+		raw, err := net.Dial("tcp", ln.Addr().String())
+		if err != nil {
+			t.Fatal(err)
+		}
+		client := &twoWrites{Conn: raw}
+		done := make(chan error, 1)
+		go func() {
+			done <- tls.Client(client, &tls.Config{InsecureSkipVerify: true, ServerName: strings.Repeat("a", i) + ".example.com"}).Handshake()
+		}()
+		server, err := ln.Accept()
+		if err != nil {
+			t.Fatal(err)
+		}
+		var info ClientHelloInfo
+		if _, isTLS, err := handler.WrapConnection(server, &info); !isTLS || err != nil {
+			t.Fatalf("handshake: TLS %v, %v", isTLS, err)
+		}
+		if err := <-done; err != nil {
+			t.Fatal(err)
+		}
+		if !bytes.Equal(info.HelloRaw, client.hello) {
+			t.Errorf("a hello of %d bytes was stored as %d", len(client.hello), len(info.HelloRaw))
+		}
+		raw.Close()
+		server.Close()
+	}
+}
+
+// twoWrites sends the first thing written to it, a client's hello, in two
+// parts, and keeps it.
+type twoWrites struct {
+	net.Conn
+	hello []byte
+}
+
+func (c *twoWrites) Write(p []byte) (int, error) {
+	if c.hello != nil {
+		return c.Conn.Write(p)
+	}
+	c.hello = bytes.Clone(p)
+	n, err := c.Conn.Write(p[:len(p)/2])
+	if err != nil {
+		return n, err
+	}
+	time.Sleep(20 * time.Millisecond)
+	m, err := c.Conn.Write(p[len(p)/2:])
+	return n + m, err
+}
+
+// A hello spread over two TLS records is refused by the fingerprinter. The
+// part in the first record must not be stored as if it were the whole.
+func TestHelloInTwoRecordsIsNotStoredInPart(t *testing.T) {
+	raw, err := hex.DecodeString(sampleClientHelloHex)
+	if err != nil {
+		t.Fatal(err)
+	}
+	first := handshakeRecord(raw[5 : 5+0x65])
+	both := append(bytes.Clone(first), handshakeRecord(raw[5+0x65:])...)
+	if got := clientHelloRecord(both); !bytes.Equal(got, first) {
+		t.Errorf("cut at %d bytes, want the end of the first record at %d", len(got), len(first))
+	}
+	var info ClientHelloInfo
+	_, isTLS, err := captureHandler(t).WrapConnection(&feedConn{data: both}, &info)
+	if !isTLS || err == nil {
+		t.Fatalf("TLS %v, error %v; want it recognised and refused", isTLS, err)
+	}
+	if info.HelloRaw != nil {
+		t.Errorf("stored %d bytes of a hello of %d", len(info.HelloRaw), len(both))
+	}
+}
+
+func captureHandler(t *testing.T) *TLSHandler {
+	t.Helper()
+	cert, key := generateTestCertificate(t)
+	t.Cleanup(func() { os.RemoveAll(filepath.Dir(cert)) })
+	h, err := NewTLSHandler(&Config{CertPath: cert, KeyPath: key, CaptureClientHello: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return h
 }
 
 // The recorder must not let one peer make us hold an unbounded buffer.
