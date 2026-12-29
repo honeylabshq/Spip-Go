@@ -25,8 +25,6 @@ import (
 // filesystem must keep. Nothing else is ever lost here. Only the index (name,
 // size, count per file) is held in memory, so a long outage costs disk, not
 // RAM.
-//
-// The design is the Feint exporter's spool, adapted to Spip.
 type Spool struct {
 	dir     string
 	max     int64         // size cap in bytes
