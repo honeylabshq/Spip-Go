@@ -1,12 +1,7 @@
-# Dependabot patch and minor updates merge by themselves once CI is green,
-# with no model and no person in the path (owner, 2026-11-13: dependencies
-# must still be updated when the AI loops are off). Majors are never merged
-# here; they wait for a person.
+# Dependabot patch and minor updates merge by themselves once CI is green.
+# Majors are never merged here; they wait for a person.
 #
-# This repository has no branch protection with required checks (a private
-# repository on the free plan cannot have it), so `gh pr merge --auto` would
-# merge at once. Instead the merge follows the owner's rule "merge only on a
-# read green": it runs when the CI workflow completes, and merges only when
+# The job runs when the CI workflow completes, and merges only when
 #   - the pull request is Dependabot's, still open, and its head is the
 #     commit CI tested (the merge also passes --match-head-commit),
 #   - the label `automerge-ok` is on it, which the first job sets from
@@ -17,14 +12,11 @@
 # the label was set.
 #
 # A merge made with GITHUB_TOKEN starts no push workflow, so the job then
-# dispatches CI on main: the deployer ships only a main commit with
-# green CI.
+# dispatches CI on main.
 #
 # pull_request, not pull_request_target: GitHub blocks pull_request_target in
-# public repositories by default since 2 December 2026. The run then ends in
-# startup_failure, the label is never set and the update stays open without a
-# word (#26, 13 December). On a Dependabot pull request the token is read-only
-# until the permissions key below raises it.
+# public repositories by default. On a Dependabot pull request the token is
+# read-only until the permissions key below raises it.
 name: Dependabot auto-merge
 
 on:

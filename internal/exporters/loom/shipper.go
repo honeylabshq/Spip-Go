@@ -34,11 +34,6 @@ import (
 //	         tries the same batch again, so an outage of hours is replayed
 //	         once Loom answers.
 //
-// Before the spool, a batch got three attempts inside the batcher and was then
-// dropped, and the batcher blocked on those attempts while the channel filled
-// and the logger shed records. On 2026-10-18 a 28-minute Loom outage cost
-// about 20 minutes of Spip records that way.
-//
 // Status handling, matching what Loom answers:
 //
 //	2xx          delivered: the batch is deleted and never sent again.

@@ -34,7 +34,7 @@ type LoomConfig struct {
 	spoolMaxAgeParsed   time.Duration
 }
 
-// Spool defaults: about 512 MB and a week, sized for a small VPS disk.
+// Spool defaults: about 512 MB and a week, sized for a small disk.
 const (
 	DefaultSpoolDirName = "loom-spool"
 	DefaultSpoolMaxMB   = 512

@@ -503,12 +503,7 @@ func TestLogConnection_BehavioralAndJA3(t *testing.T) {
 // TestLogConnection_HostHeaderIPv6 pins how the Host header is split into
 // url.domain and url.port.
 //
-// The split used to be strings.LastIndex(host, ":"), which is correct for
-// "example.com:80" and wrong for every bracket-less IPv6 literal: it cut at the
-// final colon of the address itself, so "2001:db8:0:1::a" was recorded as
-// "2001:db8:0:1:". That silently corrupted url.domain, and downstream the
-// truncated form no longer matched the sensor-address redaction applied to the
-// public dataset, so a partial sensor address reached a published column.
+// A bracket-less IPv6 literal such as "2001:db8:0:1::a" has to stay whole.
 //
 // net.SplitHostPort knows the bracket rules; the fallback strips brackets for a
 // bracketed address carrying no port.
